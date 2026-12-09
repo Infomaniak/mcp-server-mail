@@ -191,6 +191,48 @@ describe("MailClient", () => {
         assert.ok(!result[0].first_message_uid.includes("@"), "uid must not contain @");
     });
 
+    it("listEmails picks the representative message from the requested folder", async () => {
+        const client = new MailClient("mock-token");
+        fetchMock.enqueue({
+            result: "success",
+            data: {
+                threads: [
+                    {
+                        uid: "thread-uid",
+                        subject: "[JIRA] Updates for ABC-1",
+                        from: [{ name: "Jira", email: "jira@test.com" }],
+                        date: "2024-01-03",
+                        messages_count: 3,
+                        unseen_messages: 0,
+                        messages: [
+                            { uid: "7@other-fid", folder_id: "other-fid", folder: "Jira", preview: "old" },
+                            { uid: "101@fid", folder_id: "fid", folder: "INBOX", preview: "new 1" },
+                            { uid: "102@fid", folder_id: "fid", folder: "INBOX", preview: "new 2" },
+                        ],
+                    },
+                ],
+            },
+        });
+
+        const result = await client.listEmails("mb", "fid");
+
+        assert.strictEqual(result[0].first_message_uid, "101");
+        assert.strictEqual(result[0].folder_id, "fid");
+        assert.strictEqual(result[0].folder, "INBOX");
+        assert.deepStrictEqual(result[0].message_uids, ["101", "102"]);
+        assert.strictEqual(result[0].messages_in_folder, 2);
+        assert.ok(fetchMock.calls()[0].url.includes("thread=on"));
+    });
+
+    it("listEmails can list messages individually with threaded=false", async () => {
+        const client = new MailClient("mock-token");
+        fetchMock.enqueue({ result: "success", data: { threads: [] } });
+
+        await client.listEmails("mb", "fid", 50, 0, { threaded: false });
+
+        assert.ok(fetchMock.calls()[0].url.includes("thread=off"));
+    });
+
     it("readEmail reads message with correct URL", async () => {
         const client = new MailClient("mock-token");
         fetchMock.enqueue({
@@ -1298,6 +1340,52 @@ describe("MailClient", () => {
         assert.strictEqual(result[0].first_message_uid, "7");
         assert.strictEqual(result[0].folder_id, "sentFolderId");
         assert.strictEqual(result[0].folder, "Sent");
+    });
+
+    it("listEmails keeps default request unchanged when no filter option is given", async () => {
+        const client = new MailClient("mock-token");
+        fetchMock.enqueue({ result: "success", data: { threads: [] } });
+
+        await client.listEmails("mb", "fid");
+
+        const url = fetchMock.calls()[0].url;
+        assert.ok(
+            url.includes("offset=0&thread=on&severywhere=0&limit=50"),
+            `default query string should be untouched, got: ${url}`,
+        );
+        assert.ok(!url.includes("filters="), `no filters param expected, got: ${url}`);
+    });
+
+    it("listEmails appends filters=unseen when only unseen is requested", async () => {
+        const client = new MailClient("mock-token");
+        fetchMock.enqueue({ result: "success", data: { threads: [] } });
+
+        await client.listEmails("mb", "fid", 50, 0, { unseen: true });
+
+        const url = fetchMock.calls()[0].url;
+        assert.ok(url.includes("filters=unseen"), `filters=unseen expected, got: ${url}`);
+        assert.ok(!url.includes("filters=starred"), `no starred filter expected, got: ${url}`);
+    });
+
+    it("listEmails appends filters=starred when only flagged is requested", async () => {
+        const client = new MailClient("mock-token");
+        fetchMock.enqueue({ result: "success", data: { threads: [] } });
+
+        await client.listEmails("mb", "fid", 50, 0, { flagged: true });
+
+        const url = fetchMock.calls()[0].url;
+        assert.ok(url.includes("filters=starred"), `filters=starred expected, got: ${url}`);
+        assert.ok(!url.includes("filters=unseen"), `no unseen filter expected, got: ${url}`);
+    });
+
+    it("listEmails rejects when both unseen and flagged are requested", async () => {
+        const client = new MailClient("mock-token");
+
+        await assert.rejects(
+            () => client.listEmails("mb", "fid", 50, 0, { unseen: true, flagged: true }),
+            /one filter at a time/i,
+        );
+        assert.strictEqual(fetchMock.calls().length, 0, "no API call should be made");
     });
 
     it("listDrafts finds folder with role DRAFT", async () => {

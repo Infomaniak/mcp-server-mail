@@ -90,8 +90,9 @@ MCP Server for the Infomaniak Mail API.
    - Required inputs:
      - `to` (string): Recipient email address(es), comma-separated
      - `subject` (string): Email subject
-     - `body` (string): Email body (plain text)
+     - `body` (string): Email body (plain text, or HTML when `body_format` is `html`)
    - Optional inputs:
+     - `body_format` (string): Format of `body` — `text` (default, HTML-escaped) or `html` (sanitized, see [HTML bodies](#html-bodies)). When omitted, a body starting with `<!DOCTYPE html>` or `<html>` is treated as HTML
      - `mailbox_uuid` (string): Mailbox UUID (uses primary if omitted)
      - `cc` (string): CC recipient(s), comma-separated
      - `bcc` (string): BCC recipient(s), comma-separated
@@ -108,8 +109,9 @@ MCP Server for the Infomaniak Mail API.
     - Required inputs:
       - `to` (string): Recipient email address(es), comma-separated
       - `subject` (string): Draft subject
-      - `body` (string): Draft body (plain text)
+      - `body` (string): Draft body (plain text, or HTML when `body_format` is `html`)
     - Optional inputs:
+      - `body_format` (string): Format of `body` — `text` (default, HTML-escaped) or `html` (sanitized, see [HTML bodies](#html-bodies)). When omitted, a body starting with `<!DOCTYPE html>` or `<html>` is treated as HTML
       - `mailbox_uuid` (string): Mailbox UUID (uses primary if omitted)
       - `cc` (string): CC recipient(s), comma-separated
       - `bcc` (string): BCC recipient(s), comma-separated
@@ -126,6 +128,7 @@ MCP Server for the Infomaniak Mail API.
      - `draft_uuid` (string): Draft UUID to update
    - Optional inputs:
      - `to` (string), `subject` (string), `body` (string)
+     - `body_format` (string): Format of `body` — `text` (default, HTML-escaped) or `html` (sanitized, see [HTML bodies](#html-bodies)). When omitted, a body starting with `<!DOCTYPE html>` or `<html>` is treated as HTML
      - `cc` (string), `bcc` (string)
      - `attachments` (string[]): Local file paths to attach
    - Returns: Updated draft info
@@ -212,6 +215,40 @@ MCP Server for the Infomaniak Mail API.
      - `permanent` (boolean): If `true`, permanently delete. If `false` (default), move to Trash.
      - `mailbox_uuid` (string): Mailbox UUID (uses primary if omitted)
    - Returns: Confirmation with count of deleted messages and whether deletion was permanent
+
+### HTML bodies
+
+`mail_send_email`, `mail_create_draft` and `mail_update_draft` accept an optional `body_format`:
+
+| `body_format` | Effect |
+|---|---|
+| `"text"` | Body is HTML-escaped and line breaks become `<br>`, then wrapped in the standard HTML container |
+| `"html"` | Body is sanitized (see below), then wrapped in the standard HTML container |
+| omitted | A body starting with `<!DOCTYPE html>` or `<html>` is treated as HTML (sanitized); anything else is treated as text, as before |
+
+The automatic detection only concerns full HTML documents, which AI agents send without knowing about `body_format`. If you want HTML strictly on request, remove the detection in `createHtmlBody` (`src/mail-client.ts`).
+
+Sanitizing uses [sanitize-html](https://github.com/apostrophecms/sanitize-html) in allowlist mode: anything not explicitly allowed is removed.
+
+Kept:
+
+- layout elements: tables, headings, paragraphs, lists, separators;
+- inline styles written directly on tags (`style="color:#333"`);
+- images (`http`, `https`, `cid`, and `data:` limited to png, jpeg, gif and webp);
+- links `http`, `https`, `mailto` and `tel`;
+- the `<body>` styling of a full document, converted to a `<div>`.
+
+Removed:
+
+- scripts and executable code: `<script>`, event attributes (`onclick`, `onerror`…), `javascript:`/`vbscript:`/`data:` links;
+- embeds and forms: `<iframe>`, `<object>`, `<embed>`, `<form>`, `<input>`;
+- page structure: `<head>`, `<meta>`, `<base>`, `<link>`, `<style>` blocks;
+- CSS that loads remote resources (`url(…)`, `image-set(…)`), which can be used to track opens;
+- CSS positioning (`position`), which could overlay fake UI on the webmail;
+- obfuscated CSS (escapes, comments, `expression(…)`) and the `class` attribute;
+- links opening in a new tab get `rel="noopener noreferrer"`.
+
+Note that sanitizing cannot make an email trustworthy: a sanitized email can still contain a misleading link, the same way plain text can. Remote images (`<img src="https://…">`) stay allowed and can be used for open tracking; most webmails proxy or block them by default.
 
 ## Setup
 

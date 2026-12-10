@@ -161,6 +161,7 @@ const EXPECTED_ANNOTATIONS = {
     mail_search_emails: { readOnlyHint: true, idempotentHint: true },
     mail_read_email: { readOnlyHint: true, idempotentHint: true },
     mail_list_drafts: { readOnlyHint: true, idempotentHint: true },
+    mail_download_attachment: { readOnlyHint: true, idempotentHint: true },
 
     mail_delete_folder: { readOnlyHint: false, destructiveHint: true },
     mail_delete_draft: { readOnlyHint: false, destructiveHint: true },
@@ -168,7 +169,6 @@ const EXPECTED_ANNOTATIONS = {
 
     mail_create_folder: { readOnlyHint: false },
     mail_rename_folder: { readOnlyHint: false },
-    mail_download_attachment: { readOnlyHint: false },
     mail_send_email: { readOnlyHint: false },
     mail_create_draft: { readOnlyHint: false },
     mail_update_draft: { readOnlyHint: false },

@@ -309,7 +309,7 @@ server.tool(
             .describe("Mailbox UUID (optional, uses primary if omitted)")
             .optional(),
     },
-    { readOnlyHint: false },
+    { readOnlyHint: true, idempotentHint: true },
     async ({folder_id, message_id, attachment_id, mailbox_uuid}) => {
         const uuid = mailbox_uuid || await mailClient.getMailboxUuid();
         const attachment = await mailClient.downloadAttachment(uuid, folder_id, message_id, attachment_id);

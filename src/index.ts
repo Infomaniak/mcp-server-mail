@@ -38,6 +38,7 @@ server.tool(
     "mail_list_mailboxes",
     "List all mailboxes in the Infomaniak account",
     {},
+    { readOnlyHint: true, idempotentHint: true },
     async () => {
         const mailboxes = await mailClient.listMailboxes();
         return {
@@ -60,6 +61,7 @@ server.tool(
             .describe("Mailbox UUID (optional, uses primary if omitted)")
             .optional(),
     },
+    { readOnlyHint: true, idempotentHint: true },
     async ({mailbox_uuid}) => {
         const uuid = mailbox_uuid || await mailClient.getMailboxUuid();
         const folders = await mailClient.listFolders(uuid);
@@ -88,6 +90,7 @@ server.tool(
             .describe("Mailbox UUID (optional, uses primary if omitted)")
             .optional(),
     },
+    { readOnlyHint: false },
     async ({name, parent_folder_id, mailbox_uuid}) => {
         const uuid = mailbox_uuid || await mailClient.getMailboxUuid();
         const result = await mailClient.createFolder(uuid, name, parent_folder_id);
@@ -112,6 +115,7 @@ server.tool(
             .describe("Mailbox UUID (optional, uses primary if omitted)")
             .optional(),
     },
+    { readOnlyHint: false, destructiveHint: true },
     async ({folder_id, mailbox_uuid}) => {
         const uuid = mailbox_uuid || await mailClient.getMailboxUuid();
         const result = await mailClient.deleteFolder(uuid, folder_id);
@@ -137,6 +141,7 @@ server.tool(
             .describe("Mailbox UUID (optional, uses primary if omitted)")
             .optional(),
     },
+    { readOnlyHint: false },
     async ({folder_id, name, mailbox_uuid}) => {
         const uuid = mailbox_uuid || await mailClient.getMailboxUuid();
         const result = await mailClient.renameFolder(uuid, folder_id, name);
@@ -181,6 +186,7 @@ server.tool(
             .describe("Group messages into conversations (default true). Set to false to list every message of the folder individually; first_message_uid is then that message's uid. In threaded mode, message_uids lists the uids of all thread messages that are in this folder.")
             .optional(),
     },
+    { readOnlyHint: true, idempotentHint: true },
     async ({folder_id, mailbox_uuid, limit, offset, unseen, flagged, threaded}) => {
         const uuid = mailbox_uuid || await mailClient.getMailboxUuid();
         const emails = await mailClient.listEmails(uuid, folder_id, limit, offset, {unseen, flagged, threaded});
@@ -240,6 +246,7 @@ server.tool(
             .describe("Offset for pagination")
             .default(0),
     },
+    { readOnlyHint: true, idempotentHint: true },
     async ({query, from, to, subject, since, before, folder_id, mailbox_uuid, limit, offset}) => {
         const uuid = mailbox_uuid || await mailClient.getMailboxUuid();
         const results = await mailClient.searchEmails(uuid, {
@@ -275,6 +282,7 @@ server.tool(
             .describe("Mailbox UUID (optional, uses primary if omitted)")
             .optional(),
     },
+    { readOnlyHint: true, idempotentHint: true },
     async ({folder_id, message_id, mailbox_uuid}) => {
         const uuid = mailbox_uuid || await mailClient.getMailboxUuid();
         const email = await mailClient.readEmail(uuid, folder_id, message_id);
@@ -301,6 +309,7 @@ server.tool(
             .describe("Mailbox UUID (optional, uses primary if omitted)")
             .optional(),
     },
+    { readOnlyHint: true, idempotentHint: true },
     async ({folder_id, message_id, attachment_id, mailbox_uuid}) => {
         const uuid = mailbox_uuid || await mailClient.getMailboxUuid();
         const attachment = await mailClient.downloadAttachment(uuid, folder_id, message_id, attachment_id);
@@ -361,6 +370,7 @@ server.tool(
             .describe("Sender display name (optional; defaults to the identity or profile name)")
             .optional(),
     },
+    { readOnlyHint: false },
     async ({to, subject, body, cc, bcc, attachments, mailbox_uuid, in_reply_to, in_reply_to_uid, references, from_email, from_name, body_format}) => {
         const result = await mailClient.sendEmail(to, subject, body, cc, bcc, attachments, mailbox_uuid, in_reply_to, in_reply_to_uid, references, from_email, from_name, body_format);
         return {
@@ -420,6 +430,7 @@ server.tool(
             .describe("Sender display name (optional; defaults to the identity or profile name)")
             .optional(),
     },
+    { readOnlyHint: false },
     async ({to, subject, body, cc, bcc, mailbox_uuid, in_reply_to, in_reply_to_uid, references, from_email, from_name, body_format}) => {
         const result = await mailClient.createDraft(to, subject, body, cc, bcc, mailbox_uuid, in_reply_to, in_reply_to_uid, references, from_email, from_name, body_format);
         return {
@@ -456,6 +467,7 @@ server.tool(
             .describe("Mailbox UUID (optional)")
             .optional(),
     },
+    { readOnlyHint: false },
     async ({draft_uuid, subject, body, to, cc, bcc, attachments, mailbox_uuid, body_format}) => {
         const options: any = {};
         if (subject !== undefined) options.subject = subject;
@@ -492,6 +504,7 @@ server.tool(
             .describe("Mailbox UUID (optional)")
             .optional(),
     },
+    { readOnlyHint: false },
     async ({draft_uuid, delay, mailbox_uuid}) => {
         const result = await mailClient.sendDraft(draft_uuid, delay, mailbox_uuid);
         return {
@@ -515,6 +528,7 @@ server.tool(
             .describe("Mailbox UUID (optional)")
             .optional(),
     },
+    { readOnlyHint: false, destructiveHint: true },
     async ({draft_uuid, mailbox_uuid}) => {
         const result = await mailClient.deleteDraft(draft_uuid, mailbox_uuid);
         return {
@@ -537,6 +551,7 @@ server.tool(
             .describe("Mailbox UUID (optional, uses primary if omitted)")
             .optional(),
     },
+    { readOnlyHint: true, idempotentHint: true },
     async ({mailbox_uuid}) => {
         const drafts = await mailClient.listDrafts(mailbox_uuid);
         return {
@@ -566,6 +581,7 @@ server.tool(
             .describe("Mailbox UUID (optional, uses primary if omitted)")
             .optional(),
     },
+    { readOnlyHint: false },
     async ({folder_id, message_ids, read, mailbox_uuid}) => {
         const uuid = mailbox_uuid || await mailClient.getMailboxUuid();
         const result = await mailClient.markEmails(uuid, folder_id, message_ids, read);
@@ -594,6 +610,7 @@ server.tool(
             .describe("Mailbox UUID (optional, uses primary if omitted)")
             .optional(),
     },
+    { readOnlyHint: false },
     async ({message_ids, from_folder_id, to_folder_id, mailbox_uuid}) => {
         const uuid = mailbox_uuid || await mailClient.getMailboxUuid();
         const result = await mailClient.moveEmails(uuid, message_ids, from_folder_id, to_folder_id);
@@ -624,6 +641,7 @@ server.tool(
             .describe("Mailbox UUID (optional, uses primary if omitted)")
             .optional(),
     },
+    { readOnlyHint: false },
     async ({folder_id, message_ids, flagged, mailbox_uuid}) => {
         const uuid = mailbox_uuid || await mailClient.getMailboxUuid();
         const result = await mailClient.flagEmails(uuid, folder_id, message_ids, flagged);
@@ -651,6 +669,7 @@ server.tool(
             .describe("Mailbox UUID (optional, uses primary if omitted)")
             .optional(),
     },
+    { readOnlyHint: false },
     async ({folder_id, message_ids, mailbox_uuid}) => {
         const uuid = mailbox_uuid || await mailClient.getMailboxUuid();
         const result = await mailClient.archiveEmails(uuid, folder_id, message_ids);
@@ -682,6 +701,7 @@ server.tool(
             .describe("Mailbox UUID (optional, uses primary if omitted)")
             .optional(),
     },
+    { readOnlyHint: false, destructiveHint: true },
     async ({folder_id, message_ids, permanent, mailbox_uuid}) => {
         const uuid = mailbox_uuid || await mailClient.getMailboxUuid();
         const result = await mailClient.deleteEmails(uuid, folder_id, message_ids, permanent);

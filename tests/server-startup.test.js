@@ -128,4 +128,53 @@ describe("server startup", () => {
         assert.strictEqual(flagged.type, "boolean", "flagged should be a boolean");
         assert.ok(flagged.default !== true, "flagged should default to false/undefined");
     });
+
+    it("declares MCP tool annotations for every tool", async () => {
+        const response = await connectViaSymlink([
+            { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
+        ]);
+        const tools = response?.result?.tools;
+        assert.ok(tools, "tools/list should return tools");
+
+        for (const tool of tools) {
+            assert.ok(
+                tool.annotations,
+                `${tool.name} should declare annotations — clients treat tools without readOnlyHint as write actions`,
+            );
+        }
+
+        for (const [name, annotations] of Object.entries(EXPECTED_ANNOTATIONS)) {
+            const tool = tools.find((t) => t.name === name);
+            assert.ok(tool, `${name} should be listed`);
+            assert.deepStrictEqual(tool.annotations, annotations, `${name} annotations mismatch`);
+        }
+    });
 });
+
+// Clients (ChatGPT Work, Claude Desktop/Code, VS Code, …) use these hints to
+// decide which calls need approval; `readOnlyHint` defaults to false per the
+// MCP spec, so a missing annotation makes a read-only tool look like a write.
+const EXPECTED_ANNOTATIONS = {
+    mail_list_mailboxes: { readOnlyHint: true, idempotentHint: true },
+    mail_list_folders: { readOnlyHint: true, idempotentHint: true },
+    mail_list_emails: { readOnlyHint: true, idempotentHint: true },
+    mail_search_emails: { readOnlyHint: true, idempotentHint: true },
+    mail_read_email: { readOnlyHint: true, idempotentHint: true },
+    mail_list_drafts: { readOnlyHint: true, idempotentHint: true },
+    mail_download_attachment: { readOnlyHint: true, idempotentHint: true },
+
+    mail_delete_folder: { readOnlyHint: false, destructiveHint: true },
+    mail_delete_draft: { readOnlyHint: false, destructiveHint: true },
+    mail_delete_email: { readOnlyHint: false, destructiveHint: true },
+
+    mail_create_folder: { readOnlyHint: false },
+    mail_rename_folder: { readOnlyHint: false },
+    mail_send_email: { readOnlyHint: false },
+    mail_create_draft: { readOnlyHint: false },
+    mail_update_draft: { readOnlyHint: false },
+    mail_send_draft: { readOnlyHint: false },
+    mail_mark_email: { readOnlyHint: false },
+    mail_move_email: { readOnlyHint: false },
+    mail_flag_email: { readOnlyHint: false },
+    mail_archive_email: { readOnlyHint: false },
+};

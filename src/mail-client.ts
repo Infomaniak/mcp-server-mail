@@ -87,7 +87,8 @@ function sanitizeInlineStyle(style: string): string {
 export class MailClient {
     private readonly headers: { Authorization: string; "Content-Type": string };
     private mailboxUuid: string | null = null;
-    private mailboxes: any[] = [];
+    // null = not fetched yet; [] = fetched but no mailbox is accessible
+    private mailboxes: any[] | null = null;
     private readonly draftsCache: Map<string, any> = new Map();
     private readonly identitiesCache: Record<string, any[]> = {};
 
@@ -161,21 +162,20 @@ export class MailClient {
         const mailboxesResponse = await this.apiRequest(
             "/mailbox?with=aliases,permissions,accountId,count_users",
         );
-        if (
-            mailboxesResponse.result !== "success" ||
-            !mailboxesResponse.data?.length
-        ) {
-            throw new Error("No mailboxes found. Check your MAIL_TOKEN.");
+        if (mailboxesResponse.result !== "success") {
+            // Transient or auth failure: left uncached on purpose so the next
+            // call can retry, e.g. after a network blip.
+            throw new Error("Failed to list mailboxes. Check your MAIL_TOKEN.");
         }
 
-        this.mailboxes = mailboxesResponse.data || [];
-        const mailbox = this.mailboxes[0];
-        this.mailboxUuid = mailbox.uuid;
+        const mailboxes = mailboxesResponse.data || [];
+        this.mailboxes = mailboxes;
+        this.mailboxUuid = mailboxes[0]?.uuid ?? null;
     }
 
     async getMailboxUuid(): Promise<string> {
-        if (!this.mailboxUuid) await this.init();
-        if (!this.mailboxUuid) throw new Error("Mailbox not initialized");
+        if (this.mailboxes === null) await this.init();
+        if (!this.mailboxUuid) throw new Error("No mailboxes found. Check your MAIL_TOKEN.");
         return this.mailboxUuid;
     }
 
@@ -209,10 +209,15 @@ export class MailClient {
         return mimeTypes[ext] || "application/octet-stream";
     }
 
-    private getMailboxInfo(mailboxUuid: string) {
+    private async getMailboxInfo(mailboxUuid: string) {
+        if (this.mailboxes === null) await this.init();
         const mb = (this.mailboxes || []).find((m: any) => m.uuid === mailboxUuid);
         if (!mb) {
-            throw new Error(`Mailbox not found: ${mailboxUuid}`);
+            throw new Error(
+                this.mailboxes?.length
+                    ? `Mailbox not found: ${mailboxUuid}`
+                    : "No mailbox accessible with this token",
+            );
         }
         return mb;
     }
@@ -783,7 +788,7 @@ export class MailClient {
         bodyFormat?: BodyFormat,
     ): Promise<any> {
         const uuid = mailboxUuid || await this.getMailboxUuid();
-        const mbInfo = this.getMailboxInfo(uuid);
+        const mbInfo = await this.getMailboxInfo(uuid);
 
         let resolvedInReplyTo = inReplyTo || null;
         let resolvedReferences = references || "";

@@ -1461,6 +1461,84 @@ describe("MailClient", () => {
         assert.strictEqual(result.etop, "2024-01-01T00:00:00+00:00");
     });
 
+    it("createDraft resolves an explicit mailbox_uuid on a fresh client", async () => {
+        const client = new MailClient("mock-token");
+
+        // lazy mailbox discovery triggered by getMailboxInfo (no explicit init() call)
+        fetchMock.enqueue({
+            result: "success",
+            data: [{ uuid: "mb-uuid", email: "test@test.com", mailbox: "test", hosting_id: 123 }],
+        });
+        // identity lookup (fails here, falls back to the mailbox local part)
+        fetchMock.enqueue(new Response("{}", { status: 403 }));
+        // create draft
+        fetchMock.enqueue({ result: "success", data: { uuid: "draft-uuid", uid: "draft-uid" } });
+
+        const draft = await client.createDraft(
+            "a@test.com",
+            "Subject",
+            "Body",
+            undefined,
+            undefined,
+            "mb-uuid",
+        );
+
+        const calls = fetchMock.calls();
+        assert.match(calls[0].url, /\/mailbox\?with=/, "mailboxes should be loaded first");
+        assert.match(calls[2].url, /\/mail\/mb-uuid\/draft$/, "draft should target the requested mailbox");
+        assert.strictEqual(draft.uuid, "draft-uuid");
+    });
+
+    it("createDraft fetches mailboxes once and fails fast when no mailbox is accessible", async () => {
+        const client = new MailClient("mock-token");
+
+        // token valid but no mailbox accessible
+        fetchMock.enqueue({ result: "success", data: [] });
+
+        await assert.rejects(
+            client.createDraft("a@test.com", "Subject", "Body", undefined, undefined, "mb-missing"),
+            /No mailbox accessible with this token/,
+        );
+        // second attempt must fail fast from the cached empty list, without a new fetch
+        await assert.rejects(
+            client.createDraft("a@test.com", "Subject", "Body", undefined, undefined, "mb-missing"),
+            /No mailbox accessible with this token/,
+        );
+
+        assert.strictEqual(fetchMock.calls().length, 1, "mailbox list should be fetched only once");
+    });
+
+    it("createDraft retries mailbox discovery after a failed mailbox list request", async () => {
+        const client = new MailClient("mock-token");
+
+        // transient API failure: not cached, so the next call retries
+        fetchMock.enqueue({ result: "error", detail: "boom" });
+        await assert.rejects(
+            client.createDraft("a@test.com", "Subject", "Body", undefined, undefined, "mb-uuid"),
+            /Failed to list mailboxes/,
+        );
+
+        // retry succeeds
+        fetchMock.enqueue({
+            result: "success",
+            data: [{ uuid: "mb-uuid", email: "test@test.com", mailbox: "test", hosting_id: 123 }],
+        });
+        // identity lookup (fails here, falls back to the mailbox local part)
+        fetchMock.enqueue(new Response("{}", { status: 403 }));
+        // create draft
+        fetchMock.enqueue({ result: "success", data: { uuid: "draft-uuid", uid: "draft-uid" } });
+
+        const draft = await client.createDraft(
+            "a@test.com",
+            "Subject",
+            "Body",
+            undefined,
+            undefined,
+            "mb-uuid",
+        );
+        assert.strictEqual(draft.uuid, "draft-uuid");
+    });
+
     it("createDraft resolves In-Reply-To and References from in_reply_to_uid", async () => {
         const client = new MailClient("mock-token");
 

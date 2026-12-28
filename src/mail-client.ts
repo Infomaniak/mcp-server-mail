@@ -352,7 +352,17 @@ export class MailClient {
             const response = await this.apiRequest(
                 "/mailbox?with=aliases,permissions,accountId,count_users",
             );
-            this.mailboxes = response.data || [];
+            if (response.result === "success") {
+                const mailboxes = response.data || [];
+                this.mailboxes = mailboxes;
+                // getMailboxUuid()/getMailboxInfo() only reload via init() while
+                // the cache is null, so populating the cache here must also
+                // populate the default mailbox. Otherwise a fresh client that
+                // lists mailboxes first would later fail with
+                // "No mailboxes found. Check your MAIL_TOKEN.".
+                this.mailboxUuid ??= mailboxes[0]?.uuid ?? null;
+            }
+            // Non-success results are not cached: the next call retries, like init().
         }
         return (this.mailboxes || []).map((m: any) => ({
             uuid: m.uuid,

@@ -1539,6 +1539,43 @@ describe("MailClient", () => {
         assert.strictEqual(draft.uuid, "draft-uuid");
     });
 
+    it("getMailboxUuid works after listMailboxes on a fresh client", async () => {
+        const client = new MailClient("mock-token");
+
+        // The listing tool runs first, as clients typically do
+        fetchMock.enqueue({
+            result: "success",
+            data: [{ uuid: "mb-uuid", email: "test@test.com", mailbox: "test", hosting_id: 123 }],
+        });
+        assert.deepStrictEqual(await client.listMailboxes(), [{
+            uuid: "mb-uuid",
+            email: "test@test.com",
+            mailbox: "test",
+            is_primary: undefined,
+            hosting_id: 123,
+        }]);
+
+        // getMailboxUuid must resolve from the populated cache, not fail
+        assert.strictEqual(await client.getMailboxUuid(), "mb-uuid");
+        assert.strictEqual(fetchMock.calls().length, 1, "no extra mailbox fetch expected");
+    });
+
+    it("getMailboxUuid retries when listMailboxes got a failed response", async () => {
+        const client = new MailClient("mock-token");
+
+        // listing tool hits a transient API error: nothing is cached
+        fetchMock.enqueue({ result: "error", detail: "boom" });
+        assert.deepStrictEqual(await client.listMailboxes(), []);
+
+        // next send must retry discovery instead of failing fast
+        fetchMock.enqueue({
+            result: "success",
+            data: [{ uuid: "mb-uuid", email: "test@test.com", mailbox: "test", hosting_id: 123 }],
+        });
+        assert.strictEqual(await client.getMailboxUuid(), "mb-uuid");
+        assert.strictEqual(fetchMock.calls().length, 2, "mailbox list should be re-fetched once");
+    });
+
     it("createDraft resolves In-Reply-To and References from in_reply_to_uid", async () => {
         const client = new MailClient("mock-token");
 
